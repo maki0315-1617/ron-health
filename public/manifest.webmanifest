@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "Ron Health — ヘルスジャーナル",
+  "short_name": "Ron Health",
+  "lang": "ja",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f7f1",
+  "theme_color": "#294d36",
+  "icons": [
+    { "src": "/ron-health.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/ron-health-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/ron-health-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

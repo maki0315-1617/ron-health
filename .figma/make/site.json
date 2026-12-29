@@ -1,0 +1,11 @@
+{
+  "title": "カロリー体重記録",
+  "description": "毎日の摂取・消費カロリーと体重を記録し、前日比や月ごとの推移をグラフで確認できます。健康管理や減量に取り組む人の記録を支援します。",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
