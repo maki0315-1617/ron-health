@@ -8,10 +8,23 @@ service cloud.firestore {
       allow read: if isOwner();
       allow create, update: if isOwner()
         && day.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
-        && request.resource.data.keys().hasOnly(['entries'])
+        && request.resource.data.keys().hasOnly(['entries', 'comment'])
         && request.resource.data.entries is list
-        && request.resource.data.entries.size() <= 200;
+        && request.resource.data.entries.size() <= 200
+        && (!('comment' in request.resource.data)
+          || (request.resource.data.comment is string && request.resource.data.comment.size() <= 200));
       allow delete: if isOwner();
+    }
+    match /users/{userId}/settings/profile {
+      function isOwner() {
+        return request.auth != null && request.auth.uid == userId;
+      }
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['height'])
+        && request.resource.data.height is number
+        && request.resource.data.height >= 50
+        && request.resource.data.height <= 250;
     }
     match /users/{userId}/settings/weightGoal {
       function isOwner() {

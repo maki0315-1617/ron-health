@@ -1,17 +1,21 @@
-import { Activity, ArrowDownRight, ArrowRight, BarChart3, CalendarDays, ChevronLeft, ChevronRight, CircleHelp, Download, Flame, Leaf, LockKeyhole, LogIn, LogOut, Pencil, Plus, Printer, Scale, Target, Trash2, Utensils, X } from 'lucide-react'
+import { Activity, ArrowDownRight, ArrowRight, BarChart3, CalendarDays, ChevronLeft, ChevronRight, CircleHelp, Download, Flame, Gauge, Leaf, LockKeyhole, LogIn, LogOut, MessageSquareText, Pencil, Plus, Printer, Ruler, Scale, Target, Trash2, Utensils, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { FirebaseError } from 'firebase/app'
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth'
-import { collection, deleteDoc, doc, onSnapshot, setDoc, writeBatch } from 'firebase/firestore'
+import { collection, deleteDoc, doc, onSnapshot, runTransaction, setDoc, writeBatch } from 'firebase/firestore'
 import { auth, db } from './firebase'
 import Help, { BrandMark, copyright } from './Help'
 import PrintPreview from './PrintPreview'
-import { createPrintFiles, isIosDevice, tryNativePrint, type PrintFiles, type PrintSeries } from './reportPrint'
+import HeightDialog from './HeightDialog'
+import CommentEditor from './CommentEditor'
+import { BMI_BAND, BMI_COLOR, BMI_HIGH, BMI_LOW, bmiLevel, calcBmi, chartRange, emptyChartText, type ChartMode } from './bmi'
+import { createPrintFiles, isIosDevice, tryNativePrint, type PrintChart, type PrintFiles, type PrintSeries } from './reportPrint'
 
 type Kind = 'food' | 'exercise' | 'weight'
 type Entry = { id: string; kind: Kind; name: string; value: number }
 type Days = Record<string, Entry[]>
 type Goal = { weight: number; month: string }
+type Comments = Record<string, string>
 const meta = {
   food: { name: '摂取カロリー', icon: Utensils, unit: 'kcal', dot: 'bg-[#d66a4c]', tint: 'bg-[#fbede5] text-[#9e442f]', color: '#a74a35' },
   exercise: { name: '消費カロリー', icon: Flame, unit: 'kcal', dot: 'bg-[#65946a]', tint: 'bg-[#ebf3e7] text-[#3e6944]', color: '#426c48' },
@@ -52,6 +56,11 @@ const changeText = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs
 const monthLabel = (date: Date) => `${date.getFullYear()}年 ${date.getMonth() + 1}月`
 const dateLabel = (date: Date) => `${date.getMonth() + 1}月${date.getDate()}日（${weekdays[date.getDay()]}）`
 const goalDeadline = (month: string) => `${month.slice(0, 4)}年${Number(month.slice(5))}月末`
+const csvText = (value: string) => {
+  // 表計算ソフトで数式として実行されないようにする。
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
+  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
+}
 
 
 function demoDays(today: Date): Days {
@@ -67,6 +76,11 @@ function demoDays(today: Date): Days {
     ]
   }
   return data
+}
+
+function demoComments(today: Date): Comments {
+  const ago = (i: number) => keyOf(new Date(today.getFullYear(), today.getMonth(), today.getDate() - i))
+  return { [ago(2)]: 'よく眠れて、朝から体が軽い。', [ago(5)]: '外食が続いたので、明日は野菜を多めにしたい。', [ago(9)]: '久しぶりに長めに歩いた。' }
 }
 
 const card = 'rounded-[22px] border border-[#e5e8de] bg-white shadow-[0_2px_4px_#25342206]'
@@ -159,34 +173,41 @@ function MonthControls({ month, today, onPick }: { month: Date; today: Date; onP
   </div>
 }
 
-function Chart({ days, count, mode, goal, month }: { days: Entry[][]; count: number; mode: 'weight' | 'calories'; goal?: Goal | null; month: string }) {
-  const series = mode === 'weight' ? [{ kind: 'weight' as const, color: '#79568e' }] : [{ kind: 'food' as const, color: '#b8573f' }, { kind: 'exercise' as const, color: '#4d7850' }]
-  const values = series.map(({ kind, color }) => ({ kind, color, points: days.flatMap((rows, index) => kind === 'weight' ? (weight(rows) !== undefined ? [{ index, value: weight(rows)! }] : []) : (rows.some(row => row.kind === kind) ? [{ index, value: total(rows, kind) }] : [])) }))
+function BmiBadge({ bmi }: { bmi: number }) {
+  const { label, tint } = bmiLevel(bmi)
+  return <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-sm font-bold ${tint}`}>{label}</span>
+}
+
+function Chart({ days, count, mode, goal, month, height }: { days: Entry[][]; count: number; mode: ChartMode; goal?: Goal | null; month: string; height?: number | null }) {
+  const series = mode === 'bmi' ? [{ kind: 'weight' as const, color: BMI_COLOR }] : mode === 'weight' ? [{ kind: 'weight' as const, color: '#79568e' }] : [{ kind: 'food' as const, color: '#b8573f' }, { kind: 'exercise' as const, color: '#4d7850' }]
+  const values = series.map(({ kind, color }) => ({ kind, color, points: days.flatMap((rows, index) => kind === 'weight' ? (weight(rows) !== undefined ? [{ index, value: mode === 'bmi' && height ? calcBmi(weight(rows)!, height) : weight(rows)! }] : []) : (rows.some(row => row.kind === kind) ? [{ index, value: total(rows, kind) }] : [])) }))
   const all = values.flatMap(item => item.points.map(point => point.value))
   const target = mode === 'weight' ? goal : null
   const hasRecords = all.length > 0
   if (target) all.push(target.weight)
-  if (!all.length) return <div className="grid min-h-52 place-items-center rounded-2xl bg-[#f7f9f4] px-4 text-center text-sm text-[#51634e]">この月の{mode === 'weight' ? '体重' : 'カロリー'}の記録はありません。</div>
-  const low = mode === 'weight' ? Math.floor((Math.min(...all) - .25) * 2) / 2 : 0
-  const high = mode === 'weight' ? Math.ceil((Math.max(...all) + .25) * 2) / 2 : Math.max(500, Math.ceil(Math.max(...all) / 500) * 500)
+  if (!all.length) return <div className="grid min-h-52 place-items-center rounded-2xl bg-[#f7f9f4] px-4 text-center text-sm text-[#51634e]">{emptyChartText(mode)}</div>
+  const { low, high } = chartRange(mode, all)
   const x = (i: number) => 8 + (i / (count - 1)) * 572
   const y = (n: number) => 132 - ((n - low) / (high - low)) * 120
+  const latest = values[0].points[values[0].points.length - 1]
   return <div>
-    <div className="flex gap-2" role="img" aria-label={`${mode === 'weight' ? '体重（kg）' : '摂取・消費カロリー（kcal）'}の月間推移。${target ? `目標は${target.weight.toFixed(1)} kg、期限は${goalDeadline(target.month)}です。` : ''}記録の数値はCSVでも確認できます。`}>
+    {mode === 'bmi' && <p className="mb-4 flex flex-wrap items-center gap-2 text-sm font-bold text-[#52624f]">{latest.index + 1}日の記録<span className="font-display text-2xl leading-none text-[#233a2b] tabular-nums">{latest.value.toFixed(1)}</span><BmiBadge bmi={latest.value} /></p>}
+    <div className="flex gap-2" role="img" aria-label={`${mode === 'bmi' ? 'BMI' : mode === 'weight' ? '体重（kg）' : '摂取・消費カロリー（kcal）'}の月間推移。${mode === 'bmi' ? `標準の範囲は${BMI_LOW}以上${BMI_HIGH}未満です。` : ''}${target ? `目標は${target.weight.toFixed(1)} kg、期限は${goalDeadline(target.month)}です。` : ''}記録の数値はCSVでも確認できます。`}>
       <div aria-hidden="true" className="flex h-40 w-11 shrink-0 flex-col justify-between pt-1 pb-1 text-right text-xs tabular-nums text-[#52644f]">{[high, (high + low) / 2, low].map((n) => <span key={n}>{number(n)}</span>)}</div>
       <div aria-hidden="true" className="min-w-0 flex-1">
         <svg viewBox="0 0 588 144" preserveAspectRatio="none" className="h-40 w-full overflow-visible">
+          {mode === 'bmi' && <rect x="8" width="572" y={y(BMI_HIGH)} height={y(BMI_LOW) - y(BMI_HIGH)} fill={BMI_BAND} />}
           {[12, 72, 132].map(i => <line key={i} x1="8" x2="580" y1={i} y2={i} stroke="#e0e6d9" strokeDasharray="4 4" />)}
           {target && <line x1="8" x2="580" y1={y(target.weight)} y2={y(target.weight)} stroke="#a14c36" strokeWidth="2" strokeDasharray="6 5" vectorEffect="non-scaling-stroke" />}
           {values.map(({ kind, color, points }) => <g key={kind}>
             <polyline points={points.map(point => `${x(point.index)},${y(point.value)}`).join(' ')} fill="none" stroke={color} strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-            {points.map(point => <circle key={point.index} cx={x(point.index)} cy={y(point.value)} r="3" fill={color}><title>{point.index + 1}日: {number(point.value)} {meta[kind].unit}</title></circle>)}
+            {points.map(point => <circle key={point.index} cx={x(point.index)} cy={y(point.value)} r="3" fill={color}><title>{mode === 'bmi' ? `${point.index + 1}日: BMI ${point.value.toFixed(1)}（${bmiLevel(point.value).label}）` : `${point.index + 1}日: ${number(point.value)} ${meta[kind].unit}`}</title></circle>)}
           </g>)}
         </svg>
         <div className="flex justify-between px-1 text-xs text-[#52644f]">{[1, 7, 14, 21, count].map(day => <span key={day}>{day}日</span>)}</div>
       </div>
     </div>
-    <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2">{series.map(({ kind }) => <Legend key={kind} kind={kind} />)}{target && <span className="inline-flex items-center gap-2 text-sm font-bold text-[#8a422f]"><span className="w-5 border-t-2 border-dashed" />目標 {target.weight.toFixed(1)} kg（{goalDeadline(target.month)}{target.month === month ? '・期限月' : ''}）</span>}</div>
+    <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2">{mode === 'bmi' ? <><span className="inline-flex items-center gap-2 text-sm font-medium text-[#50604d]"><span className="size-2 rounded-full bg-[#3f6f86]" />BMI</span><span className="inline-flex items-center gap-2 text-sm font-medium text-[#50604d]"><span className="h-3 w-5 rounded-sm border border-[#c5d9ba] bg-[#e3efdc]" />標準の範囲（{BMI_LOW}以上{BMI_HIGH}未満）</span></> : series.map(({ kind }) => <Legend key={kind} kind={kind} />)}{target && <span className="inline-flex items-center gap-2 text-sm font-bold text-[#8a422f]"><span className="w-5 border-t-2 border-dashed" />目標 {target.weight.toFixed(1)} kg（{goalDeadline(target.month)}{target.month === month ? '・期限月' : ''}）</span>}</div>
     {!hasRecords && <p className="mt-3 text-sm text-[#52624f]">この月の体重記録はまだありません。破線は目標の目安です。</p>}
   </div>
 }
@@ -250,6 +271,14 @@ export default function App() {
   const [goalMonth, setGoalMonth] = useState('')
   const [goalBusy, setGoalBusy] = useState(false)
   const [goalError, setGoalError] = useState('')
+  const [demoHeight, setDemoHeight] = useState<number | null>(null)
+  const [cloudHeight, setCloudHeight] = useState<number | null>(null)
+  const [heightStatus, setHeightStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading')
+  const [editingHeight, setEditingHeight] = useState(false)
+  const [demoNotes, setDemoNotes] = useState(() => demoComments(today))
+  const [cloudNotes, setCloudNotes] = useState<Comments>({})
+  const [drafts, setDrafts] = useState<Comments>({})
+  const [printComments, setPrintComments] = useState(true)
   const [printWaiting, setPrintWaiting] = useState(false)
   const [printPreview, setPrintPreview] = useState<{ files: PrintFiles | null; monthLabel: string } | null>(null)
   const stopPrintWatch = useRef<(() => void) | undefined>(undefined)
@@ -288,6 +317,21 @@ export default function App() {
   const priorWeight = weight(days[previousDay(selected)] ?? [])
   const change = currentWeight !== undefined && priorWeight !== undefined ? currentWeight - priorWeight : undefined
   const goalGap = goal && latestWeight ? Math.round((latestWeight.value - goal.weight) * 10) / 10 : undefined
+  const height = user ? cloudHeight : demoHeight
+  const canEditHeight = authReady && (!user || heightStatus === 'ready')
+  const comments = user ? cloudNotes : demoNotes
+  const monthComments = monthKeys.filter(key => comments[key]).map(key => ({ key, date: dateLabel(parseDay(key)), text: comments[key] }))
+  const bmiSource = useMemo(() => {
+    let source: { day: string; value: number } | undefined
+    for (const [day, entries] of Object.entries(days)) {
+      const amount = weight(entries)
+      if (amount !== undefined && day <= selected && (!source || day > source.day)) source = { day, value: amount }
+    }
+    return source
+  }, [days, selected])
+  const bmi = height && bmiSource ? calcBmi(bmiSource.value, height) : undefined
+  const inputWeight = Number(value)
+  const inputBmi = editor === 'weight' && height && Number.isFinite(inputWeight) && inputWeight > 0 && inputWeight <= 1000 ? calcBmi(inputWeight, height) : undefined
 
   useEffect(() => {
     const updatePage = () => setRoute(pageFromHash())
@@ -298,6 +342,7 @@ export default function App() {
     if (previousPage.current === active) return
     previousPage.current = active
     stopPrintWatch.current?.()
+    setEditingHeight(false)
     setPrintWaiting(false)
     setPrintPreview(null)
     main.current?.focus({ preventScroll: true })
@@ -311,12 +356,13 @@ export default function App() {
 
   useEffect(() => {
     if (!auth) return
-    return onAuthStateChanged(auth, account => { setCloud({}); setLoaded(false); setCloudPresets([]); setPresetStatus('loading'); setCloudGoal(null); setGoalStatus('loading'); setError(''); setUser(account); setAuthReady(true) }, () => { setAuthReady(true); setLoginError('ログイン状態を確認できませんでした。通信環境を確認してから、もう一度お試しください。') })
+    return onAuthStateChanged(auth, account => { setCloud({}); setLoaded(false); setCloudPresets([]); setPresetStatus('loading'); setCloudGoal(null); setGoalStatus('loading'); setCloudHeight(null); setHeightStatus('loading'); setEditingHeight(false); setCloudNotes({}); setDrafts({}); setError(''); setUser(account); setAuthReady(true) }, () => { setAuthReady(true); setLoginError('ログイン状態を確認できませんでした。通信環境を確認してから、もう一度お試しください。') })
   }, [])
   useEffect(() => {
     if (!user || !db) return
     return onSnapshot(collection(db, 'users', user.uid, 'days'), snapshot => {
       setCloud(Object.fromEntries(snapshot.docs.map(item => [item.id, item.data().entries as Entry[]])))
+      setCloudNotes(Object.fromEntries(snapshot.docs.flatMap(item => { const note: unknown = item.data().comment; return typeof note === 'string' && note ? [[item.id, note]] : [] })))
       setLoaded(true)
     }, () => { setLoaded(false); setError('記録を読み込めません。Firestore の設定とアクセスルールをご確認ください。') })
   }, [user])
@@ -327,6 +373,58 @@ export default function App() {
       setGoalStatus('ready')
     }, () => { setCloudGoal(null); setGoalStatus('unavailable') })
   }, [user])
+
+  useEffect(() => {
+    if (!user || !db) return
+    return onSnapshot(doc(db, 'users', user.uid, 'settings', 'profile'), snapshot => {
+      const stored: unknown = snapshot.data()?.height
+      setCloudHeight(typeof stored === 'number' && stored > 0 ? stored : null)
+      setHeightStatus('ready')
+    }, () => { setCloudHeight(null); setHeightStatus('unavailable') })
+  }, [user])
+
+  async function saveHeight(next: number | null) {
+    if (!canEditHeight) return false
+    if (!user) {
+      setDemoHeight(next)
+      return true
+    }
+    if (!db) return false
+    try {
+      const ref = doc(db, 'users', user.uid, 'settings', 'profile')
+      if (next === null) await deleteDoc(ref)
+      else await setDoc(ref, { height: next })
+      return true
+    } catch { return false }
+  }
+  async function saveComment(key: string, comment: string) {
+    if (!user) {
+      setDemoNotes(previous => {
+        const { [key]: _, ...rest } = previous
+        return comment ? { ...rest, [key]: comment } : rest
+      })
+      return true
+    }
+    if (!db || !loaded || busy) return false
+    const store = db
+    setBusy(true)
+    try {
+      const ref = doc(store, 'users', user.uid, 'days', key)
+      await runTransaction(store, async transaction => {
+        const snapshot = await transaction.get(ref)
+        const entries = (snapshot.data()?.entries as Entry[] | undefined) ?? []
+        transaction.set(ref, comment ? { entries, comment } : { entries })
+      })
+      return true
+    } catch { return false }
+    finally { setBusy(false) }
+  }
+  function setDraft(key: string, draft: string | undefined) {
+    setDrafts(previous => {
+      const { [key]: _, ...rest } = previous
+      return draft === undefined ? rest : { ...rest, [key]: draft }
+    })
+  }
 
   function openGoal() {
     setGoalWeight(goal ? goal.weight.toFixed(1) : latestWeight?.value.toFixed(1) ?? '')
@@ -471,11 +569,12 @@ export default function App() {
       const dayRef = doc(db!, 'users', user.uid, 'days', key)
       if (preset) {
         const batch = writeBatch(db!)
-        batch.set(dayRef, { entries: next })
+        batch.set(dayRef, { entries: next }, { merge: true })
         batch.set(doc(db!, 'users', user.uid, 'quickEntries', presetKey(preset)), preset)
         await batch.commit()
       } else {
-        await setDoc(dayRef, { entries: next })
+        // 同じ日のコメントを消さないよう、entries だけを更新する。
+        await setDoc(dayRef, { entries: next }, { merge: true })
       }
       return true
     } catch { setError('保存できませんでした。通信状態と Firestore の設定をご確認ください。'); return false }
@@ -511,9 +610,11 @@ export default function App() {
     </div>
   }
   function download() {
-    const values = [['日付', '摂取カロリー (kcal)', '消費カロリー (kcal)', '体重 (kg)', '体重前日比 (kg)'], ...monthKeys.map((key, index) => {
+    const values = [['日付', '摂取カロリー (kcal)', '消費カロリー (kcal)', '体重 (kg)', '体重前日比 (kg)', 'BMI', 'BMI判定', 'コメント'], ...monthKeys.map((key, index) => {
       const entries = monthDays[index], w = weight(entries), prior = weight(days[previousDay(key)] ?? [])
-      return [key, ...(['food', 'exercise'] as const).map(kind => entries.some(row => row.kind === kind) ? total(entries, kind) : ''), w ?? '', w !== undefined && prior !== undefined ? (w - prior).toFixed(1) : '']
+      const dayBmi = w !== undefined && height ? calcBmi(w, height) : undefined
+      return [key, ...(['food', 'exercise'] as const).map(kind => entries.some(row => row.kind === kind) ? total(entries, kind) : ''), w ?? '', w !== undefined && prior !== undefined ? (w - prior).toFixed(1) : '',
+        dayBmi?.toFixed(1) ?? '', dayBmi !== undefined ? bmiLevel(dayBmi).label : '', csvText(comments[key] ?? '')]
     })]
     const url = URL.createObjectURL(new Blob(['\ufeff', values.map(row => row.join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }))
     const link = document.createElement('a')
@@ -538,19 +639,26 @@ export default function App() {
       setPrintWaiting(false)
       let files: PrintFiles | null = null
       try {
+        const weights = series('weight', '#79568e', '#aa80bc')
+        const bmiCharts: PrintChart[] = height ? [{ title: 'BMIの推移', unit: `身長 ${height.toFixed(1)} cm`, mode: 'bmi',
+          series: [{ label: 'BMI', color: BMI_COLOR, dot: BMI_COLOR, points: weights.points.map(point => ({ index: point.index, value: calcBmi(point.value, height) })) }] }] : []
         files = createPrintFiles({
           monthKey: visibleMonth, monthLabel: monthLabel(month), demo: !user, count,
           charts: [
-            { title: '体重の推移', unit: 'kg', mode: 'weight', series: [series('weight', '#79568e', '#aa80bc')],
+            { title: '体重の推移', unit: 'kg', mode: 'weight', series: [weights],
               target: goal ? { value: goal.weight, label: `目標 ${goal.weight.toFixed(1)} kg（${goalDeadline(goal.month)}${goal.month === visibleMonth ? '・期限月' : ''}）` } : undefined },
+            ...bmiCharts,
             { title: 'カロリーの推移', unit: 'kcal', mode: 'calories', series: [series('food', '#b8573f', '#d66a4c'), series('exercise', '#4d7850', '#65946a')] },
           ],
+          comments: printComments ? monthComments : [],
         })
       } catch { /* ダイアログで案内する */ }
       setPrintPreview({ files, monthLabel: monthLabel(month) })
     })
   }
   const canEdit = authReady && (!user || loaded) && !busy
+  const heightNotice = !authReady || (user && heightStatus === 'loading') ? '身長を読み込み中…' : user && heightStatus === 'unavailable' ? '身長を読み込めません。Firestore のアクセスルールをご確認ください。' : '身長を登録すると、体重からBMIを自動で計算します。'
+  const heightButton = <button type="button" className={`${softButton} disabled:opacity-60 print:hidden`} disabled={!canEditHeight} onClick={() => setEditingHeight(true)}>{height ? <Pencil size={16} aria-hidden="true" /> : <Ruler size={16} aria-hidden="true" />}{height ? '身長を修正' : '身長を登録'}</button>
 
   const goalSection = <section aria-labelledby="goal-title" className={`${card} mb-5 bg-[#f9fbf6] p-4 sm:p-5 print:hidden`}>
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -605,6 +713,19 @@ export default function App() {
             </div>
           })}
         </div>
+        <section aria-labelledby="bmi-title" className={`${card} mt-3 flex flex-wrap items-center gap-x-6 gap-y-3 p-4 sm:mt-4 sm:px-5`}>
+          <div className="flex min-w-0 grow items-center gap-3.5">
+            <span className="grid size-11 shrink-0 place-items-center rounded-[14px] bg-[#e6eff3] text-[#3f6f86]"><Gauge size={21} strokeWidth={1.8} aria-hidden="true" /></span>
+            <div className="min-w-0">
+              <h2 id="bmi-title" className="text-sm font-bold text-[#4a5d48]">BMI</h2>
+              {bmi !== undefined && bmiSource ? <>
+                <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1"><span className="font-display text-[33px] leading-none font-bold tracking-tight tabular-nums">{bmi.toFixed(1)}</span><BmiBadge bmi={bmi} /></p>
+                <p className="mt-2 text-sm leading-6 text-[#52624f]">身長 {height!.toFixed(1)} cm・{bmiSource.day === selected ? '' : `${bmiSource.day.slice(0, 4) === selected.slice(0, 4) ? '' : `${bmiSource.day.slice(0, 4)}年`}${dateLabel(parseDay(bmiSource.day))}の`}体重 {bmiSource.value.toFixed(1)} kg から計算（標準は{BMI_LOW}以上{BMI_HIGH}未満、成人向けの目安）</p>
+              </> : <p className="mt-1 text-sm leading-6 text-[#52624f]">{height ? `身長 ${height.toFixed(1)} cm。体重を記録するとBMIを表示します。` : heightNotice}</p>}
+            </div>
+          </div>
+          {heightButton}
+        </section>
       </section>
 
       <div className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,1.85fr)_minmax(310px,1fr)] print:hidden">
@@ -619,15 +740,15 @@ export default function App() {
               {Array.from({ length: Math.ceil((month.getDay() + count) / 7) * 7 }, (_, i) => {
                 const day = i - month.getDay() + 1
                 if (day < 1 || day > count) return <div key={i} aria-hidden="true" className="min-h-12.75 bg-[#f8f9f5] sm:min-h-15.5" />
-                const key = monthKeys[day - 1], selectedDay = key === selected, entryKinds = kinds.filter(kind => (days[key] ?? []).some(row => row.kind === kind))
-                return <button key={i} onClick={() => setSelected(key)} aria-pressed={selectedDay} aria-current={key === todayKey ? 'date' : undefined} aria-label={`${dateLabel(parseDay(key))}、${entryKinds.length ? entryKinds.map(kind => meta[kind].name).join('・') + 'の記録あり' : '記録なし'}`} className={`relative flex min-h-12.75 min-w-0 flex-col items-center justify-center gap-1 rounded-none px-0.5 text-sm font-bold focus-visible:z-10 focus-visible:outline-offset-[-3px] sm:min-h-15.5 ${selectedDay ? 'z-1 bg-[#e7f0e2] ring-1 ring-inset ring-[#759574]' : 'bg-white hover:bg-[#f0f5ec]'}`}>
+                const key = monthKeys[day - 1], selectedDay = key === selected, entryKinds = kinds.filter(kind => (days[key] ?? []).some(row => row.kind === kind)), marks = [...entryKinds.map(kind => meta[kind].name), ...(comments[key] ? ['コメント'] : [])]
+                return <button key={i} onClick={() => setSelected(key)} aria-pressed={selectedDay} aria-current={key === todayKey ? 'date' : undefined} aria-label={`${dateLabel(parseDay(key))}、${marks.length ? marks.join('・') + 'の記録あり' : '記録なし'}`} className={`relative flex min-h-12.75 min-w-0 flex-col items-center justify-center gap-1 rounded-none px-0.5 text-sm font-bold focus-visible:z-10 focus-visible:outline-offset-[-3px] sm:min-h-15.5 ${selectedDay ? 'z-1 bg-[#e7f0e2] ring-1 ring-inset ring-[#759574]' : 'bg-white hover:bg-[#f0f5ec]'}`}>
                   <span className={`grid size-6 place-items-center rounded-full sm:size-7 ${selectedDay ? 'bg-[#33583d] text-white' : i % 7 === 0 ? 'text-[#9c4b3e]' : i % 7 === 6 ? 'text-[#436679]' : ''}`}>{day}</span>
-                  <span className="flex h-1.5 gap-0.5 sm:gap-1">{entryKinds.map(kind => <span key={kind} className={`size-1.5 rounded-full ${meta[kind].dot}`} />)}</span>
+                  <span className="flex h-1.5 gap-0.5 sm:gap-1">{entryKinds.map(kind => <span key={kind} className={`size-1.5 rounded-full ${meta[kind].dot}`} />)}{comments[key] && <span className="size-1.5 rounded-[1px] bg-[#c8962c]" />}</span>
                 </button>
               })}
             </div>
           </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-2 px-4 py-4 sm:px-6">{kinds.map(kind => <Legend key={kind} kind={kind} />)}
+          <div className="flex flex-wrap gap-x-4 gap-y-2 px-4 py-4 sm:px-6">{kinds.map(kind => <Legend key={kind} kind={kind} />)}<span className="inline-flex items-center gap-2 text-sm font-medium text-[#50604d]"><span className="size-2 rounded-xs bg-[#c8962c]" />コメント</span>
             <button onClick={() => { dailyPanel.current?.focus({ preventScroll: true }); dailyPanel.current?.scrollIntoView({ block: 'start' }) }} className={`${softButton} w-full justify-between lg:hidden`}>{dateLabel(selectedDate)}の記録へ <ArrowRight size={16} aria-hidden="true" /></button>
           </div>
         </section>
@@ -655,6 +776,7 @@ export default function App() {
               </div>
             })}
           </div>
+          <CommentEditor key={`${user?.uid ?? 'demo'}-${selected}`} saved={comments[selected] ?? ''} draft={drafts[selected]} disabled={!canEdit} onDraft={draft => setDraft(selected, draft)} onSave={comment => saveComment(selected, comment)} />
         </section>
       </div>
       </>}
@@ -670,8 +792,21 @@ export default function App() {
         </div>
         {goalSection}
         <div className="grid gap-4 md:grid-cols-2 print:grid-cols-1">
-          {([{ mode: 'weight', title: '体重の推移', icon: Scale, unit: 'kg' }, { mode: 'calories', title: 'カロリーの推移', icon: Flame, unit: 'kcal' }] as const).map(({ mode, title, icon: Icon, unit }) => <div key={mode} className={`${card} min-w-0 p-4 sm:p-6 print:break-inside-avoid`}><h3 className="mb-5 flex items-center gap-2 font-extrabold"><Icon size={19} /> {title}<span className="ml-auto text-sm font-medium text-[#52624f]">{unit}</span></h3><Chart days={monthDays} count={count} mode={mode} goal={goal} month={visibleMonth} /></div>)}
+          {([{ mode: 'weight', title: '体重の推移', icon: Scale, unit: 'kg' }, { mode: 'bmi', title: 'BMIの推移', icon: Gauge, unit: height ? `身長 ${height.toFixed(1)} cm` : '' }, { mode: 'calories', title: 'カロリーの推移', icon: Flame, unit: 'kcal' }] as const).map(({ mode, title, icon: Icon, unit }) => <div key={mode} className={`${card} min-w-0 p-4 sm:p-6 print:break-inside-avoid ${mode === 'calories' ? 'md:col-span-2' : ''} ${mode === 'bmi' && !height ? 'print:hidden' : ''}`}><h3 className="mb-5 flex items-center gap-2 font-extrabold"><Icon size={19} /> {title}<span className="ml-auto text-sm font-medium text-[#52624f]">{unit}</span></h3>
+            {mode === 'bmi' && !height ? <div className="grid min-h-52 place-content-center justify-items-center gap-4 rounded-2xl bg-[#f7f9f4] px-4 text-center text-sm text-[#51634e]"><p>{heightNotice}</p>{heightButton}</div>
+              : <Chart days={monthDays} count={count} mode={mode} goal={goal} month={visibleMonth} height={height} />}
+            {mode === 'bmi' && height && <div className="mt-4 flex flex-wrap items-center justify-between gap-2 print:hidden"><p className="text-sm text-[#52624f]">成人向けの目安です。</p>{heightButton}</div>}
+          </div>)}
         </div>
+        <section aria-labelledby="comments-title" className={`${card} mt-4 p-4 sm:p-6 ${printComments && monthComments.length ? '' : 'print:hidden'}`}>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <h3 id="comments-title" className="flex items-center gap-2 font-extrabold"><MessageSquareText size={19} aria-hidden="true" />コメント一覧<span className="text-sm font-medium text-[#52624f]">{monthComments.length}件</span></h3>
+            {monthComments.length > 0 && <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium print:hidden"><input type="checkbox" checked={printComments} onChange={event => setPrintComments(event.target.checked)} className="size-4 accent-[#294d36]" />印刷にコメントを含める</label>}
+          </div>
+          {monthComments.length ? <dl className="mt-3 divide-y divide-[#edf0e8] border-t border-[#edf0e8]">
+            {monthComments.map(({ key, date, text }) => <div key={key} className="grid gap-1 py-3 text-sm sm:grid-cols-[8.5rem_1fr] sm:gap-4 print:grid-cols-[8.5rem_1fr] print:gap-4 print:break-inside-avoid"><dt className="font-bold">{date}</dt><dd className="min-w-0 leading-6 wrap-anywhere whitespace-pre-wrap text-[#3d4f3c]">{text}</dd></div>)}
+          </dl> : <p className="mt-3 text-sm leading-6 text-[#52624f]">この月のコメントはありません。カレンダーで日付を選ぶと入力できます。</p>}
+        </section>
       </section>}
 
       {active === 'help' && <section aria-labelledby="help-title"><Help /></section>}
@@ -713,6 +848,11 @@ export default function App() {
         </div>}
         {editor !== 'weight' && <label className="block text-sm font-bold">{editor === 'food' ? '食べたもの' : '運動の内容'}<input className="mt-1 block min-h-11 w-full rounded-xl border border-[#bcc9b8] px-3" value={name} maxLength={80} onChange={event => setName(event.target.value)} required /></label>}
         <label className="block text-sm font-bold">{meta[editor].name}（{meta[editor].unit}）<input type="number" inputMode={editor === 'weight' ? 'decimal' : 'numeric'} min={editor === 'weight' ? .1 : 1} max={editor === 'weight' ? 1000 : 50000} step={editor === 'weight' ? .1 : 1} required className="mt-1 block min-h-11 w-full rounded-xl border border-[#bcc9b8] px-3" value={value} onChange={event => setValue(event.target.value)} /></label>
+        {editor === 'weight' && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e5e8de] px-3 py-2 text-sm">
+          {height ? <p aria-live="polite" className="flex min-h-11 flex-wrap items-center gap-2 font-bold text-[#4a5d48]">BMI {inputBmi !== undefined ? <><span className="font-display text-xl text-[#233a2b] tabular-nums">{inputBmi.toFixed(1)}</span><BmiBadge bmi={inputBmi} /></> : '—'}</p>
+            : <p className="min-w-0 flex-1 basis-40 leading-6 text-[#52624f]">{heightNotice}</p>}
+          {heightButton}
+        </div>}
         {editor === 'weight' && latestWeight && <p className="rounded-xl bg-[#f6f8f2] px-3 py-2 text-sm leading-relaxed text-[#52624f]">最新の記録：{latestWeight.value.toFixed(1)} kg（{parseDay(latestWeight.day).getFullYear()}年{dateLabel(parseDay(latestWeight.day))}）{currentWeight === undefined ? '。この値をもとに、選択した日の体重を入力できます。' : '。入力欄には選択した日の体重を表示しています。'}</p>}
         {editor !== 'weight' && <fieldset disabled={busy || !canManagePresets} className="min-w-0 rounded-xl border border-[#e5e8de] bg-[#f6f8f2] px-3 pb-3">
           <legend className="px-1 text-sm font-bold">クイック入力にも追加しますか？</legend>
@@ -732,6 +872,8 @@ export default function App() {
         <button disabled={!canEdit || managePresets} type="submit" className={`${greenButton} w-full rounded-xl disabled:opacity-60`}>{busy ? '処理中…' : editor === 'weight' && currentWeight !== undefined ? '修正を保存' : '記録する'}</button>
       </form>
     </dialog>
+
+    {editingHeight && <HeightDialog height={height} demo={!user} onSave={saveHeight} onClose={() => setEditingHeight(false)} />}
 
     {printPreview && <PrintPreview files={printPreview.files} monthLabel={printPreview.monthLabel} onClose={() => { stopPrintWatch.current?.(); setPrintPreview(null) }} />}
   </div>
