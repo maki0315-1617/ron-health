@@ -135,7 +135,7 @@ function GoogleMark() {
 }
 
 function LoginScreen({ ready, signing, error, onSignIn }: { ready: boolean; signing: boolean; error: string; onSignIn: () => void }) {
-  return <div className="mx-auto max-w-[1120px] px-4 py-6 sm:px-8 md:py-12">
+  return <div className="mx-auto max-w-280 px-4 py-6 sm:px-8 md:py-12">
     <div className="grid overflow-hidden rounded-[28px] border border-[#dfe7da] bg-white shadow-[0_18px_55px_#294d3612] md:grid-cols-[1.08fr_1fr]">
       <aside className="relative overflow-hidden bg-[#234632] px-6 py-7 text-white sm:px-9 md:p-10 lg:p-12">
         <svg aria-hidden="true" viewBox="0 0 510 520" preserveAspectRatio="xMidYMid slice" className="pointer-events-none absolute inset-0 size-full">
@@ -144,8 +144,8 @@ function LoginScreen({ ready, signing, error, onSignIn }: { ready: boolean; sign
         <div className="relative">
           <div className="mb-3 flex items-center gap-2 text-sm font-bold tracking-[.14em] text-[#d4e7cb]"><Leaf size={17} aria-hidden="true" /> HEALTH JOURNAL</div>
           <p className="text-2xl leading-snug font-extrabold sm:text-[32px] md:text-[34px]">毎日の記録から、<br className="hidden md:block" />小さな変化が見えてくる。</p>
-          <p className="mt-3 max-w-[345px] text-sm leading-7 text-[#e1eee0]">食事・運動・体重をひとつに。月間レポートで、記録の変化を振り返れます。</p>
-          <div aria-hidden="true" className="mt-8 hidden max-w-[340px] rounded-2xl border border-[#dbe7d7] bg-[#fcfdf9] p-5 text-[#294d36] md:block">
+          <p className="mt-3 max-w-86.25 text-sm leading-7 text-[#e1eee0]">食事・運動・体重をひとつに。月間レポートで、記録の変化を振り返れます。</p>
+          <div aria-hidden="true" className="mt-8 hidden max-w-85 rounded-2xl border border-[#dbe7d7] bg-[#fcfdf9] p-5 text-[#294d36] md:block">
             <div className="flex items-center justify-between gap-2 text-sm font-bold">
               <span className="flex items-center gap-2"><Activity size={17} /> 体重の推移</span>
               <span className="rounded-full bg-[#e7f0e2] px-2.5 py-1 text-xs">サンプル</span>
@@ -183,7 +183,7 @@ function SiteNav({ active, mobile = false }: { active: Page; mobile?: boolean })
     ? 'fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t border-[#dfe6d9] bg-[#fcfdf9] px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] shadow-[0_-4px_18px_#233a2b0c] md:hidden print:hidden'
     : 'hidden items-center gap-4 md:flex lg:gap-8'}>
     {pages.map(({ key, title, icon: Icon }) => <a key={key} href={`#${key}`} aria-current={active === key ? 'page' : undefined}
-      className={`relative flex items-center justify-center text-sm font-bold ${mobile ? 'mx-0.5 min-h-14 flex-col gap-0.5 rounded-xl px-0.5 text-center' : 'min-h-[72px] gap-1.5 px-1'} ${active === key ? mobile ? 'bg-[#e7f0e2] text-[#284f32]' : 'text-[#284f32] after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:rounded-t-full after:bg-[#4c794d]' : 'text-[#52624f] hover:text-[#284f32]'}`}>
+      className={`relative flex items-center justify-center text-sm font-bold ${mobile ? 'mx-0.5 min-h-14 flex-col gap-0.5 rounded-xl px-0.5 text-center' : 'min-h-18 gap-1.5 px-1'} ${active === key ? mobile ? 'bg-[#e7f0e2] text-[#284f32]' : 'text-[#284f32] after:absolute after:inset-x-0 after:bottom-0 after:h-0.75 after:rounded-t-full after:bg-[#4c794d]' : 'text-[#52624f] hover:text-[#284f32]'}`}>
       <Icon size={mobile ? 19 : 16} aria-hidden="true" />{title}
     </a>)}
   </nav>
@@ -537,8 +537,8 @@ export default function App() {
       {choices.map(preset => {
         const label = `${preset.name} ${number(preset.value)} kcal`
         return managePresets
-          ? <button key={presetKey(preset)} type="button" disabled={busy || !canManagePresets} aria-label={`${label}をクイック入力から削除`} className={`${button} max-w-full border border-[#efdbd1] bg-[#fff7f3] py-2 text-left text-[#8a3625] hover:bg-[#fae9e1] disabled:opacity-60`} onClick={() => void removePreset(preset)}><Trash2 size={16} className="shrink-0" aria-hidden="true" /><span className="min-w-0 [overflow-wrap:anywhere]">{label}</span></button>
-          : <button key={presetKey(preset)} type="button" disabled={busy} aria-pressed={preset.name === name && preset.value === Number(value)} className={`${softButton} max-w-full flex-wrap justify-start gap-x-2 gap-y-0 py-2 text-left aria-pressed:bg-[#e4eee0]`} onClick={() => { setName(preset.name); setValue(String(preset.value)); if (preset.kind === 'food') setSaveCategory(preset.category) }}><span className="min-w-0 [overflow-wrap:anywhere]">{preset.name}</span><span className="whitespace-nowrap font-medium">{number(preset.value)} kcal</span></button>
+          ? <button key={presetKey(preset)} type="button" disabled={busy || !canManagePresets} aria-label={`${label}をクイック入力から削除`} className={`${button} max-w-full border border-[#efdbd1] bg-[#fff7f3] py-2 text-left text-[#8a3625] hover:bg-[#fae9e1] disabled:opacity-60`} onClick={() => void removePreset(preset)}><Trash2 size={16} className="shrink-0" aria-hidden="true" /><span className="min-w-0 wrap-anywhere">{label}</span></button>
+          : <button key={presetKey(preset)} type="button" disabled={busy} aria-pressed={preset.name === name && preset.value === Number(value)} className={`${softButton} max-w-full flex-wrap justify-start gap-x-2 gap-y-0 py-2 text-left aria-pressed:bg-[#e4eee0]`} onClick={() => { setName(preset.name); setValue(String(preset.value)); if (preset.kind === 'food') setSaveCategory(preset.category) }}><span className="min-w-0 wrap-anywhere">{preset.name}</span><span className="whitespace-nowrap font-medium">{number(preset.value)} kcal</span></button>
       })}
     </div>
   }
@@ -572,7 +572,7 @@ export default function App() {
 
   return <div className="min-h-screen bg-[#f6f7f1] text-[#233a2b] print:bg-white">
     <header className="border-b border-[#e2e7db] bg-[#fcfdf9] print:hidden">
-      <div className="mx-auto flex min-h-[64px] max-w-[1380px] flex-wrap items-center justify-between gap-x-3 px-4 sm:px-8 md:min-h-[72px] lg:px-12">
+      <div className="mx-auto flex min-h-16 max-w-345 flex-wrap items-center justify-between gap-x-3 px-4 sm:px-8 md:min-h-18 lg:px-12">
         <a href={active === 'login' ? '#login' : '#calendar'} className="flex min-h-11 items-center gap-2.5 rounded-lg"><BrandMark /><span className="font-display text-[23px] font-bold tracking-tight">Ron Health<span className="text-[#6c9160]">.</span></span></a>
         {active !== 'login' && <SiteNav active={active} />}
         {user ? <button onClick={() => void logout()} disabled={signing || busy || goalBusy} className={`${softButton} px-3 sm:px-4 disabled:opacity-60`}><LogOut size={16} aria-hidden="true" />ログアウト</button>
@@ -584,13 +584,13 @@ export default function App() {
     {active === 'login' ? <main key="login" ref={main} tabIndex={-1} aria-labelledby="login-title" className="focus:outline-none">
       <LoginScreen ready={authReady} signing={signing} error={loginError} onSignIn={() => void login()} />
     </main> :
-    <main key="app" ref={main} tabIndex={-1} aria-labelledby={active === 'calendar' ? 'dashboard-title' : active === 'report' ? 'report-title' : 'help-title'} className="mx-auto max-w-[1380px] px-4 pt-7 pb-[calc(5.5rem+env(safe-area-inset-bottom))] focus:outline-none sm:px-8 sm:pt-10 md:pb-12 lg:px-12 print:max-w-none print:p-0">
+    <main key="app" ref={main} tabIndex={-1} aria-labelledby={active === 'calendar' ? 'dashboard-title' : active === 'report' ? 'report-title' : 'help-title'} className="mx-auto max-w-345 px-4 pt-7 pb-[calc(5.5rem+env(safe-area-inset-bottom))] focus:outline-none sm:px-8 sm:pt-10 md:pb-12 lg:px-12 print:max-w-none print:p-0">
       {error && <p role="alert" className="mb-4 rounded-xl bg-[#fae9e1] px-4 py-3 text-sm font-medium text-[#8a3625] print:hidden">{error}</p>}
       {active === 'calendar' && <>
       <section className="print:hidden">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <div className="mb-2 flex items-center gap-2 text-sm font-bold tracking-[.1em] text-[#4c714b]"><span className="h-px w-6 bg-[#678c5e]" /> HEALTH JOURNAL</div>
+            <div className="mb-2 flex items-center gap-2 text-sm font-bold tracking-widest text-[#4c714b]"><span className="h-px w-6 bg-[#678c5e]" /> HEALTH JOURNAL</div>
             <h1 id="dashboard-title" className="text-[30px] leading-tight font-extrabold tracking-[-.065em] sm:text-[40px]">ヘルスダッシュボード</h1>
             <p className="mt-3 text-sm leading-6 text-[#52624f]">食事と運動、体重をひとつに。毎日の小さな変化を記録しましょう。</p>
           </div>
@@ -600,7 +600,7 @@ export default function App() {
           {kinds.map(kind => {
             const { icon: Icon, name: label, tint, unit } = meta[kind]
             const amount = kind === 'weight' ? currentWeight : total(rows, kind)
-            return <div key={kind} className={`${card} flex min-h-[108px] items-start gap-3.5 p-4 sm:p-5`}>
+            return <div key={kind} className={`${card} flex min-h-27 items-start gap-3.5 p-4 sm:p-5`}>
               <span className={`grid size-11 shrink-0 place-items-center rounded-[14px] ${tint}`}><Icon size={21} strokeWidth={1.8} /></span>
               <div className="min-w-0 grow"><p className="text-sm font-bold text-[#4a5d48]">{label}</p><p className="mt-1 flex flex-wrap items-baseline gap-1.5"><span className="font-display text-[33px] leading-none font-bold tracking-tight tabular-nums">{amount === undefined ? '—' : kind === 'weight' ? amount.toFixed(1) : number(amount)}</span><span className="text-sm font-medium text-[#52624f]">{unit}</span></p></div>
               {kind === 'weight' && change !== undefined && <span className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full bg-[#f1ecf5] px-2 py-1 text-xs font-bold text-[#705284]">{change < 0 && <ArrowDownRight size={13} />}{changeText(change)}</span>}
@@ -620,9 +620,9 @@ export default function App() {
             <div className="grid grid-cols-7 gap-px overflow-hidden rounded-b-xl border border-[#e8ece2] bg-[#e8ece2]">
               {Array.from({ length: Math.ceil((month.getDay() + count) / 7) * 7 }, (_, i) => {
                 const day = i - month.getDay() + 1
-                if (day < 1 || day > count) return <div key={i} aria-hidden="true" className="min-h-[51px] bg-[#f8f9f5] sm:min-h-[62px]" />
+                if (day < 1 || day > count) return <div key={i} aria-hidden="true" className="min-h-12.75 bg-[#f8f9f5] sm:min-h-15.5" />
                 const key = monthKeys[day - 1], selectedDay = key === selected, entryKinds = kinds.filter(kind => (days[key] ?? []).some(row => row.kind === kind))
-                return <button key={i} onClick={() => setSelected(key)} aria-pressed={selectedDay} aria-current={key === todayKey ? 'date' : undefined} aria-label={`${dateLabel(parseDay(key))}、${entryKinds.length ? entryKinds.map(kind => meta[kind].name).join('・') + 'の記録あり' : '記録なし'}`} className={`relative flex min-h-[51px] min-w-0 flex-col items-center justify-center gap-1 rounded-none px-0.5 text-sm font-bold focus-visible:z-10 focus-visible:outline-offset-[-3px] sm:min-h-[62px] ${selectedDay ? 'z-[1] bg-[#e7f0e2] ring-1 ring-inset ring-[#759574]' : 'bg-white hover:bg-[#f0f5ec]'}`}>
+                return <button key={i} onClick={() => setSelected(key)} aria-pressed={selectedDay} aria-current={key === todayKey ? 'date' : undefined} aria-label={`${dateLabel(parseDay(key))}、${entryKinds.length ? entryKinds.map(kind => meta[kind].name).join('・') + 'の記録あり' : '記録なし'}`} className={`relative flex min-h-12.75 min-w-0 flex-col items-center justify-center gap-1 rounded-none px-0.5 text-sm font-bold focus-visible:z-10 focus-visible:outline-offset-[-3px] sm:min-h-15.5 ${selectedDay ? 'z-1 bg-[#e7f0e2] ring-1 ring-inset ring-[#759574]' : 'bg-white hover:bg-[#f0f5ec]'}`}>
                   <span className={`grid size-6 place-items-center rounded-full sm:size-7 ${selectedDay ? 'bg-[#33583d] text-white' : i % 7 === 0 ? 'text-[#9c4b3e]' : i % 7 === 6 ? 'text-[#436679]' : ''}`}>{day}</span>
                   <span className="flex h-1.5 gap-0.5 sm:gap-1">{entryKinds.map(kind => <span key={kind} className={`size-1.5 rounded-full ${meta[kind].dot}`} />)}</span>
                 </button>
@@ -636,7 +636,7 @@ export default function App() {
 
         <section ref={dailyPanel} tabIndex={-1} aria-labelledby="day-title" className={`${card} min-w-0 scroll-mt-4 p-4 sm:p-6`}>
           <div className="flex items-start justify-between gap-2"><div><p className="mb-1 text-sm font-bold text-[#587451]">選択した日の記録</p><h2 id="day-title" className="text-[25px] font-extrabold tracking-tight">{dateLabel(selectedDate)}</h2></div>{selected === todayKey && <span className="mt-1 rounded-full bg-[#edf3e7] px-3 py-1 text-sm font-bold text-[#456144]">今日</span>}</div>
-          <button disabled={!canEdit} className={`${greenButton} mt-4 w-full rounded-[12px] disabled:opacity-60`} onClick={() => openEditor()}><Plus size={19} />記録を追加</button>
+          <button disabled={!canEdit} className={`${greenButton} mt-4 w-full rounded-xl disabled:opacity-60`} onClick={() => openEditor()}><Plus size={19} />記録を追加</button>
           <div className="mt-5 space-y-4">
             {kinds.map(kind => {
               const { icon: Icon, name: label, tint, unit } = meta[kind]
@@ -648,9 +648,9 @@ export default function App() {
                   <span className="whitespace-nowrap text-sm font-bold tabular-nums">{items.length ? `${kind === 'weight' ? items[0].value.toFixed(1) : number(total(items, kind))} ${unit}` : '—'}</span>
                   <button aria-label={`${label}を${kind === 'weight' && items.length ? '修正' : '追加'}`} disabled={!canEdit} className="grid size-11 shrink-0 place-items-center rounded-full text-[#456445] hover:bg-[#ecf3e8] disabled:opacity-60" onClick={() => openEditor(kind)}>{kind === 'weight' && items.length ? <Pencil size={16} /> : <Plus size={17} />}</button>
                 </div>
-                {!items.length && <p className="pl-[42px] text-sm leading-6 text-[#596953]">{user && !loaded ? '読み込み待ち' : '記録はまだありません'}</p>}
-                {items.map(row => <div key={row.id} className="flex min-h-9 items-center gap-2 pl-[42px] text-sm text-[#52624f]">
-                  <span className="min-w-0 flex-1 break-words">{kind === 'weight' ? (change !== undefined ? `前日比 ${changeText(change)}` : '前日の記録なし') : row.name}</span>
+                {!items.length && <p className="pl-10.5 text-sm leading-6 text-[#596953]">{user && !loaded ? '読み込み待ち' : '記録はまだありません'}</p>}
+                {items.map(row => <div key={row.id} className="flex min-h-9 items-center gap-2 pl-10.5 text-sm text-[#52624f]">
+                  <span className="min-w-0 flex-1 wrap-break-word">{kind === 'weight' ? (change !== undefined ? `前日比 ${changeText(change)}` : '前日の記録なし') : row.name}</span>
                   {kind !== 'weight' && items.length > 1 && <span className="shrink-0 tabular-nums">{number(row.value)} {unit}</span>}
                   <button disabled={!canEdit} aria-label={`${row.name}の記録を削除`} className="grid size-11 shrink-0 place-items-center rounded-full text-[#66725d] hover:bg-[#faeee8] hover:text-[#a74a35] disabled:opacity-60" onClick={() => void saveRows(rows.filter(item => item.id !== row.id))}><Trash2 size={15} /></button>
                 </div>)}
