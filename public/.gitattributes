@@ -1,2 +1,5 @@
 # AgentPlat packages this default favicon directly from source without LFS hydration.
 favicon.png -filter -diff -merge -text
+
+# Vercel serves Git LFS pointers instead of images, so store public PNGs in Git directly.
+*.png -filter -diff -merge -text
