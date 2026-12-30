@@ -58,6 +58,7 @@ function printReport() {
     window.print()
     return
   }
+  document.getElementById('ios-print-frame')?.remove()
   const styles = [
     ...Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'), link => `<link rel="stylesheet" href="${link.href}">`),
     `<style>${Array.from(document.querySelectorAll('style'), style => style.textContent ?? '').join('\n').replaceAll('</style', '<\\/style')}
@@ -67,8 +68,9 @@ function printReport() {
     </style>`,
   ].join('')
   const frame = document.createElement('iframe')
+  frame.id = 'ios-print-frame'
   frame.setAttribute('aria-hidden', 'true')
-  frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff;z-index:2147483647'
+  frame.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;border:0'
   document.body.appendChild(frame)
   const win = frame.contentWindow
   const doc = frame.contentDocument
@@ -78,18 +80,13 @@ function printReport() {
     return
   }
   doc.open()
-  doc.write(`<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>月間レポート</title>${styles}</head><body>${report.innerHTML}</body></html>`)
+  doc.write(`<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>月間レポート</title>${styles}</head><body>${report.innerHTML}</body></html>`)
   doc.close()
-  let printed = false
-  const run = () => {
-    if (printed) return
-    printed = true
-    win.focus()
-    win.print()
-    window.setTimeout(() => frame.remove(), 1500)
-  }
-  frame.addEventListener('load', run, { once: true })
-  window.setTimeout(run, 800)
+  doc.body.offsetHeight
+  frame.style.display = 'none'
+  window.setTimeout(() => frame.remove(), 120000)
+  win.focus()
+  win.print()
 }
 
 function demoDays(today: Date): Days {
