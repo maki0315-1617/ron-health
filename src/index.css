@@ -32,3 +32,23 @@
     }
   }
 }
+
+@media print {
+  html,
+  body,
+  #root,
+  #root > div {
+    position: static !important;
+    overflow: visible !important;
+    height: auto !important;
+    min-height: 0 !important;
+    background: #fff !important;
+  }
+
+  .fixed,
+  dialog {
+    display: none !important;
+    position: static !important;
+    max-height: none !important;
+  }
+}

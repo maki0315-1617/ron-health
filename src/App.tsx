@@ -50,6 +50,47 @@ const changeText = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs
 const monthLabel = (date: Date) => `${date.getFullYear()}年 ${date.getMonth() + 1}月`
 const dateLabel = (date: Date) => `${date.getMonth() + 1}月${date.getDate()}日（${weekdays[date.getDay()]}）`
 const goalDeadline = (month: string) => `${month.slice(0, 4)}年${Number(month.slice(5))}月末`
+const isIosDevice = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+
+function printReport() {
+  const report = document.getElementById('monthly-report')
+  if (!isIosDevice() || !report) {
+    window.print()
+    return
+  }
+  const styles = [
+    ...Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'), link => `<link rel="stylesheet" href="${link.href}">`),
+    `<style>${Array.from(document.querySelectorAll('style'), style => style.textContent ?? '').join('\n').replaceAll('</style', '<\\/style')}
+      html, body { margin: 0; height: auto !important; min-height: 0 !important; overflow: visible !important; background: #fff; }
+      body { padding: 12px; color: #233a2b; }
+      .print\\:hidden, .fixed, dialog { display: none !important; }
+    </style>`,
+  ].join('')
+  const frame = document.createElement('iframe')
+  frame.setAttribute('aria-hidden', 'true')
+  frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff;z-index:2147483647'
+  document.body.appendChild(frame)
+  const win = frame.contentWindow
+  const doc = frame.contentDocument
+  if (!win || !doc) {
+    frame.remove()
+    window.print()
+    return
+  }
+  doc.open()
+  doc.write(`<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>月間レポート</title>${styles}</head><body>${report.innerHTML}</body></html>`)
+  doc.close()
+  let printed = false
+  const run = () => {
+    if (printed) return
+    printed = true
+    win.focus()
+    win.print()
+    window.setTimeout(() => frame.remove(), 1500)
+  }
+  frame.addEventListener('load', run, { once: true })
+  window.setTimeout(run, 800)
+}
 
 function demoDays(today: Date): Days {
   const data: Days = {}
@@ -620,10 +661,10 @@ export default function App() {
       </div>
       </>}
 
-      {active === 'report' && <section aria-labelledby="report-title">
+      {active === 'report' && <section id="monthly-report" aria-labelledby="report-title">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div><p className="mb-1 flex items-center gap-1.5 text-sm font-bold text-[#587451]"><Activity size={16} /> MONTHLY INSIGHTS</p><h1 id="report-title" className="text-[30px] font-extrabold tracking-tight sm:text-[40px]">月間レポート</h1></div>
-          <div className="flex flex-wrap gap-2 print:hidden"><button className={softButton} disabled={!!user && !loaded} onClick={download}><Download size={16} /> CSV出力</button><button className={softButton} onClick={() => window.print()}><Printer size={16} /> 印刷</button></div>
+          <div className="flex flex-wrap gap-2 print:hidden"><button className={softButton} disabled={!!user && !loaded} onClick={download}><Download size={16} /> CSV出力</button><button type="button" className={softButton} onClick={printReport}><Printer size={16} /> 印刷</button></div>
         </div>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e5e8de] bg-white px-4 py-2 print:border-0 print:px-0">
           <p aria-live="polite" className="text-lg font-extrabold">{monthLabel(month)}{!user && <span className="ml-2 text-sm font-medium text-[#52624f]">デモ記録</span>}</p>
