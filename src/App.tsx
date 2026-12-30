@@ -5,6 +5,8 @@ import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type 
 import { collection, deleteDoc, doc, onSnapshot, setDoc, writeBatch } from 'firebase/firestore'
 import { auth, db } from './firebase'
 import Help, { BrandMark, copyright } from './Help'
+import PrintPreview from './PrintPreview'
+import { createPrintFiles, isIosDevice, tryNativePrint, type PrintFiles, type PrintSeries } from './reportPrint'
 
 type Kind = 'food' | 'exercise' | 'weight'
 type Entry = { id: string; kind: Kind; name: string; value: number }
@@ -50,44 +52,7 @@ const changeText = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs
 const monthLabel = (date: Date) => `${date.getFullYear()}年 ${date.getMonth() + 1}月`
 const dateLabel = (date: Date) => `${date.getMonth() + 1}月${date.getDate()}日（${weekdays[date.getDay()]}）`
 const goalDeadline = (month: string) => `${month.slice(0, 4)}年${Number(month.slice(5))}月末`
-const isIosDevice = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 
-function printReport() {
-  const report = document.getElementById('monthly-report')
-  if (!isIosDevice() || !report) {
-    window.print()
-    return
-  }
-  document.getElementById('ios-print-frame')?.remove()
-  const styles = [
-    ...Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'), link => `<link rel="stylesheet" href="${link.href}">`),
-    `<style>${Array.from(document.querySelectorAll('style'), style => style.textContent ?? '').join('\n').replaceAll('</style', '<\\/style')}
-      html, body { margin: 0; height: auto !important; min-height: 0 !important; overflow: visible !important; background: #fff; }
-      body { padding: 12px; color: #233a2b; }
-      .print\\:hidden, .fixed, dialog { display: none !important; }
-    </style>`,
-  ].join('')
-  const frame = document.createElement('iframe')
-  frame.id = 'ios-print-frame'
-  frame.setAttribute('aria-hidden', 'true')
-  frame.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;border:0'
-  document.body.appendChild(frame)
-  const win = frame.contentWindow
-  const doc = frame.contentDocument
-  if (!win || !doc) {
-    frame.remove()
-    window.print()
-    return
-  }
-  doc.open()
-  doc.write(`<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>月間レポート</title>${styles}</head><body>${report.innerHTML}</body></html>`)
-  doc.close()
-  doc.body.offsetHeight
-  frame.style.display = 'none'
-  window.setTimeout(() => frame.remove(), 120000)
-  win.focus()
-  win.print()
-}
 
 function demoDays(today: Date): Days {
   const data: Days = {}
@@ -285,6 +250,9 @@ export default function App() {
   const [goalMonth, setGoalMonth] = useState('')
   const [goalBusy, setGoalBusy] = useState(false)
   const [goalError, setGoalError] = useState('')
+  const [printWaiting, setPrintWaiting] = useState(false)
+  const [printPreview, setPrintPreview] = useState<{ files: PrintFiles | null; monthLabel: string } | null>(null)
+  const stopPrintWatch = useRef<(() => void) | undefined>(undefined)
   const dialog = useRef<HTMLDialogElement>(null)
   const goalDialog = useRef<HTMLDialogElement>(null)
   const manageButton = useRef<HTMLButtonElement>(null)
@@ -329,6 +297,9 @@ export default function App() {
   useEffect(() => {
     if (previousPage.current === active) return
     previousPage.current = active
+    stopPrintWatch.current?.()
+    setPrintWaiting(false)
+    setPrintPreview(null)
     main.current?.focus({ preventScroll: true })
     window.scrollTo(0, 0)
   }, [active])
@@ -549,6 +520,36 @@ export default function App() {
     link.href = url; link.download = `ron-health-${keyOf(month).slice(0, 7)}.csv`; link.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
+  function printReport() {
+    if (!isIosDevice()) {
+      window.print()
+      return
+    }
+    if (printWaiting) return
+    const series = (kind: Kind, color: string, dot: string): PrintSeries => ({
+      label: meta[kind].name, color, dot,
+      points: monthDays.flatMap((entries, index) => entries.some(row => row.kind === kind) ? [{ index, value: kind === 'weight' ? weight(entries)! : total(entries, kind) }] : []),
+    })
+    setPrintWaiting(true)
+    stopPrintWatch.current = tryNativePrint(() => {
+      setPrintWaiting(false)
+      setPrintPreview(null)
+    }, () => {
+      setPrintWaiting(false)
+      let files: PrintFiles | null = null
+      try {
+        files = createPrintFiles({
+          monthKey: visibleMonth, monthLabel: monthLabel(month), demo: !user, count,
+          charts: [
+            { title: '体重の推移', unit: 'kg', mode: 'weight', series: [series('weight', '#79568e', '#aa80bc')],
+              target: goal ? { value: goal.weight, label: `目標 ${goal.weight.toFixed(1)} kg（${goalDeadline(goal.month)}${goal.month === visibleMonth ? '・期限月' : ''}）` } : undefined },
+            { title: 'カロリーの推移', unit: 'kcal', mode: 'calories', series: [series('food', '#b8573f', '#d66a4c'), series('exercise', '#4d7850', '#65946a')] },
+          ],
+        })
+      } catch { /* ダイアログで案内する */ }
+      setPrintPreview({ files, monthLabel: monthLabel(month) })
+    })
+  }
   const canEdit = authReady && (!user || loaded) && !busy
 
   const goalSection = <section aria-labelledby="goal-title" className={`${card} mb-5 bg-[#f9fbf6] p-4 sm:p-5 print:hidden`}>
@@ -661,7 +662,7 @@ export default function App() {
       {active === 'report' && <section id="monthly-report" aria-labelledby="report-title">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div><p className="mb-1 flex items-center gap-1.5 text-sm font-bold text-[#587451]"><Activity size={16} /> MONTHLY INSIGHTS</p><h1 id="report-title" className="text-[30px] font-extrabold tracking-tight sm:text-[40px]">月間レポート</h1></div>
-          <div className="flex flex-wrap gap-2 print:hidden"><button className={softButton} disabled={!!user && !loaded} onClick={download}><Download size={16} /> CSV出力</button><button type="button" className={softButton} onClick={printReport}><Printer size={16} /> 印刷</button></div>
+          <div className="flex flex-wrap gap-2 print:hidden"><button className={softButton} disabled={!!user && !loaded} onClick={download}><Download size={16} /> CSV出力</button><button type="button" className={softButton} aria-busy={printWaiting} onClick={printReport}><Printer size={16} /> {printWaiting ? '準備中…' : '印刷'}</button></div>
         </div>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e5e8de] bg-white px-4 py-2 print:border-0 print:px-0">
           <p aria-live="polite" className="text-lg font-extrabold">{monthLabel(month)}{!user && <span className="ml-2 text-sm font-medium text-[#52624f]">デモ記録</span>}</p>
@@ -731,5 +732,7 @@ export default function App() {
         <button disabled={!canEdit || managePresets} type="submit" className={`${greenButton} w-full rounded-xl disabled:opacity-60`}>{busy ? '処理中…' : editor === 'weight' && currentWeight !== undefined ? '修正を保存' : '記録する'}</button>
       </form>
     </dialog>
+
+    {printPreview && <PrintPreview files={printPreview.files} monthLabel={printPreview.monthLabel} onClose={() => { stopPrintWatch.current?.(); setPrintPreview(null) }} />}
   </div>
 }
