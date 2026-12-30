@@ -1,4 +1,4 @@
-const CACHE = 'ron-health-shell-v6'
+const CACHE = 'ron-health-shell-v7'
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {

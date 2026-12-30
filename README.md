@@ -19,3 +19,7 @@
 身長（cm）は `users/{uid}/settings/profile` に保存します。BMI は保存せず、身長と体重から表示のたびに計算し、小数第1位に丸めた値で判定します（18.5未満／18.5以上25未満／25以上）。コメントは1日1件・200文字までで、日ごとの記録の `comment` に保存します。月間レポートではコメント一覧を印刷に含めるか選べます。CSV には BMI、BMI判定、コメントの列が含まれます。身長とコメントの保存には更新後の `firestore.rules` が必要なので、アプリより先にルールを公開してください。
 
 PWA のインストールは HTTPS で公開した本番版を対応ブラウザで開き、ブラウザの「インストール」または「ホーム画面に追加」を使います。Firebase のログイン、読み込み、保存にはインターネット接続が必要です。
+
+## Google 検索（Search Console）
+
+公開 URL は `https://ron-health.vercel.app/` です。`public/google146bc8fe0fc28f5a.html` は所有権確認用のファイルなので、確認後も削除しないでください。`public/robots.txt` でクロールを許可し、`public/sitemap.xml` で URL を伝えています。タイトルと検索ワードは `index.html`、説明文とインデックス許可は `.figma/make/site.json` で設定します。公開 URL を変えるときは、これらのファイル内の URL をすべて書き換えてください。

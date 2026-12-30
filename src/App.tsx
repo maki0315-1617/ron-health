@@ -110,6 +110,13 @@ function GoogleMark() {
   </svg>
 }
 
+const features = [
+  { icon: Utensils, title: 'カロリー管理', text: '食事の摂取カロリーと運動の消費カロリーを、カレンダーで日ごとに記録できます。よく使う食事や運動はクイック入力で簡単に追加できます。' },
+  { icon: Scale, title: '体重管理と目標体重', text: '体重を記録すると前日比がわかります。目標体重と期限を決めて、ダイエットや減量の進み具合をグラフで確認できます。' },
+  { icon: Gauge, title: 'BMIの自動計算', text: '身長を一度登録すれば、体重からBMIを自動で計算し、標準の範囲かどうかを表示します。BMIの推移もグラフで振り返れます。' },
+  { icon: BarChart3, title: '月間レポートと印刷', text: '1か月のカロリー・体重・BMIの変化と、日ごとのコメントをまとめて確認できます。CSV出力や印刷にも対応しています。' },
+]
+
 function LoginScreen({ ready, signing, error, onSignIn }: { ready: boolean; signing: boolean; error: string; onSignIn: () => void }) {
   return <div className="mx-auto max-w-280 px-4 py-6 sm:px-8 md:py-12">
     <div className="grid overflow-hidden rounded-[28px] border border-[#dfe7da] bg-white shadow-[0_18px_55px_#294d3612] md:grid-cols-[1.08fr_1fr]">
@@ -148,6 +155,17 @@ function LoginScreen({ ready, signing, error, onSignIn }: { ready: boolean; sign
         </div>
       </section>
     </div>
+    <section aria-labelledby="features-title" className="mt-10 mb-8">
+      <h2 id="features-title" className="text-xl font-extrabold sm:text-2xl">Ron Healthでできること</h2>
+      <p className="mt-2 text-sm leading-7 text-[#52624f]">Ron Healthは、食事・運動・体重をひとつにまとめて記録できる健康管理アプリです。スマートフォンでもパソコンでも使えます。</p>
+      <ul className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {features.map(({ icon: Icon, title, text }) => <li key={title} className={`${card} p-5`}>
+          <span className="grid size-10 place-items-center rounded-xl bg-[#e7f0e2] text-[#294d36]"><Icon size={20} aria-hidden="true" /></span>
+          <h3 className="mt-3 font-extrabold">{title}</h3>
+          <p className="mt-2 text-sm leading-6 text-[#52624f]">{text}</p>
+        </li>)}
+      </ul>
+    </section>
     <footer className="mt-5 flex flex-wrap items-center justify-between gap-x-4 text-sm text-[#52624f]">
       <span>{copyright}</span><a href="#help" className="inline-flex min-h-11 items-center gap-2 font-bold underline underline-offset-4"><CircleHelp size={16} aria-hidden="true" />使い方・ヘルプ</a>
     </footer>

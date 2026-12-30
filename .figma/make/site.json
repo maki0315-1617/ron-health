@@ -1,8 +1,12 @@
 {
-  "title": "カロリー体重記録",
-  "description": "毎日の摂取・消費カロリーと体重を記録し、前日比や月ごとの推移をグラフで確認できます。健康管理や減量に取り組む人の記録を支援します。",
+  "title": "Ron Health｜カロリー・体重管理アプリ BMI自動計算",
+  "description": "Ron Healthは、食事の摂取カロリー、運動の消費カロリー、体重をカレンダーに記録できる健康管理アプリです。BMIの自動計算、目標体重の設定、月間グラフ、CSV出力と印刷に対応。ダイエットや減量の記録に使えます。",
+  "language": "ja",
   "robots": {
-    "index": false
+    "index": true
+  },
+  "icons": {
+    "icon": "/icon-192.png"
   },
   "accessibility": {
     "addBypassLinks": false,
